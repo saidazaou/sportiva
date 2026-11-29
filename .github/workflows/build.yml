@@ -1,0 +1,74 @@
+# Compila l'app a ogni push su main:
+# - APK Android scaricabile dalla pagina "Releases" (installabile sul telefono)
+# - versione Web pubblicata su GitHub Pages
+name: Build Sportiva
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: APK Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --release
+      - name: Rinomina APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk sportiva.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sportiva-apk
+          path: sportiva.apk
+      - name: Pubblica nella pagina Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Sportiva build ${{ github.run_number }}
+          body: |
+            APK di prova (firmato con chiave di debug, solo per test).
+            Sul telefono: scarica sportiva.apk, aprilo e consenti l'installazione da questa fonte.
+          files: sportiva.apk
+
+  web:
+    name: Web (GitHub Pages)
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release --no-web-resources-cdn --base-href "/${{ github.event.repository.name }}/"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - id: deploy
+        uses: actions/deploy-pages@v4
